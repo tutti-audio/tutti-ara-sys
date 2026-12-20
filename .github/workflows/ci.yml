@@ -1,0 +1,145 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo fmt --all --check
+      # The crate ships its own copies of the licence files: they equal the repository's.
+      - run: for f in LICENSE-MIT LICENSE-APACHE NOTICE; do cmp "$f" "crates/tutti-ara-sys/$f"; done
+
+  # Build, lints and tests on each OS: the crate's layout assertions are compiled for that OS's
+  # target, so building it there is the test of the layouts, and `roundtrip` compiles the C plug-in
+  # with the runner's own C compiler (gcc, Apple clang, MSVC) and holds the crate's layout against
+  # it. The other supported targets (x86_64 macOS, aarch64 Windows) are linted in
+  # `docs-and-targets` and not run. The generator's tests need libclang and run in `generate`.
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          # The SDK pin test asks git for the submodule's commit.
+          fetch-depth: 0
+      - run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.145
+      - run: cargo build --workspace --all-targets --locked
+      - run: cargo clippy --workspace --all-targets --locked
+      - run: cargo nextest run --workspace --exclude tutti-ara-sys-generator --locked
+      - run: cargo test --workspace --exclude tutti-ara-sys-generator --doc --locked
+
+  # The docs, and the layout assertions of the targets that are not run here.
+  docs-and-targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # Every supported target the runners above do not run, and the ones they do, from here
+      # too: a layout assertion that fails is a compile error for that target.
+      - run: cargo clippy -p tutti-ara-sys --all-targets --locked --target aarch64-unknown-linux-gnu
+      - run: cargo clippy -p tutti-ara-sys --all-targets --locked --target x86_64-apple-darwin
+      - run: cargo clippy -p tutti-ara-sys --all-targets --locked --target aarch64-apple-darwin
+      - run: cargo clippy -p tutti-ara-sys --all-targets --locked --target x86_64-pc-windows-msvc
+      - run: cargo clippy -p tutti-ara-sys --all-targets --locked --target aarch64-pc-windows-msvc
+
+  # The committed bindings and layout table are what the generator writes from the vendored headers.
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: rustup show
+      # The bindings are generated with libclang 22.
+      - name: Install libclang
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 22
+          sudo apt-get install -y libclang-22-dev
+      - name: Regenerate the bindings and the C layout table
+        run: cargo run -p tutti-ara-sys-generator --locked -- vendor/ARA_API crates/tutti-ara-sys/src/bindings.rs roundtrip/c/layout_table.c
+        env:
+          LIBCLANG_PATH: /usr/lib/llvm-22/lib
+      - run: git diff --exit-code
+      # The generator's tests: its refusals run libclang over snippets.
+      - name: Test the generator
+        run: cargo test -p tutti-ara-sys-generator --locked
+        env:
+          LIBCLANG_PATH: /usr/lib/llvm-22/lib
+
+  # The submodule is the pinned release commit, and the pin file, NOTICE and the bindings agree.
+  # (`roundtrip/tests/repo.rs` runs the same checks inside `check`; this one fails without a build.)
+  sdk-pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: |
+          commit=$(awk '$1=="commit"{print $2}' sdk-pin.txt)
+          test "$(git ls-tree HEAD vendor/ARA_API | awk '{print $3}')" = "$commit"
+          test "$(git -C vendor/ARA_API rev-parse HEAD)" = "$commit"
+
+  # What would be published holds the licences and the notice, and nothing of the repository's own
+  # machinery.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: scripts/package-gate.sh
+
+  # Licences, advisories, bans and sources of the dependency tree, from deny.toml.
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  # The one job a branch rule requires: it fails when any job above did not succeed.
+  result:
+    name: CI result
+    if: always()
+    needs: [fmt, check, docs-and-targets, generate, sdk-pin, package, deny]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          test "${{ needs.fmt.result }}" = success
+          test "${{ needs.check.result }}" = success
+          test "${{ needs.docs-and-targets.result }}" = success
+          test "${{ needs.generate.result }}" = success
+          test "${{ needs.sdk-pin.result }}" = success
+          test "${{ needs.package.result }}" = success
+          test "${{ needs.deny.result }}" = success
