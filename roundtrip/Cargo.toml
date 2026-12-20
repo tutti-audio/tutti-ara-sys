@@ -1,0 +1,17 @@
+[package]
+name = "roundtrip"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Tests of tutti-ara-sys against the platform's C compiler and the SDK headers: a C99 plug-in the Rust tests drive through the bindings"
+
+[dependencies]
+tutti-ara-sys = { path = "../crates/tutti-ara-sys" }
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true
