@@ -9,6 +9,8 @@ repository.workspace = true
 keywords = ["ara", "audio", "plugin", "ffi", "bindings"]
 categories = ["multimedia::audio", "external-ffi-bindings"]
 readme = "README.md"
+# Links no native library: the key makes cargo hand `DEP_ARA_*` (the headers' directories, see `build.rs`) to dependents.
+links = "ara"
 
 [lints]
 workspace = true

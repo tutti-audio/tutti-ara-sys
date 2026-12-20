@@ -97,6 +97,28 @@ fn the_licence_copies_in_the_crate_are_the_ones_at_the_root() {
 }
 
 #[test]
+fn the_headers_the_crate_ships_are_the_submodules() {
+    for file in [
+        "ARAAudioFileChunks.h",
+        "ARAAudioUnit.h",
+        "ARACLAP.h",
+        "ARAInterface.h",
+        "ARAVST3.h",
+    ] {
+        assert_eq!(
+            std::fs::read(root().join("vendor/ARA_API").join(file)).unwrap(),
+            std::fs::read(
+                root()
+                    .join("crates/tutti-ara-sys/include/ARA_API")
+                    .join(file)
+            )
+            .unwrap(),
+            "{file}"
+        );
+    }
+}
+
+#[test]
 fn the_readme_says_what_it_may_and_nothing_more() {
     for file in ["README.md", "crates/tutti-ara-sys/README.md"] {
         let text = read(file);

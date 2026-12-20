@@ -40,7 +40,7 @@
 //
 // ARAVST3.h: only the interface ids (the four words of each `DECLARE_CLASS_IID`) and the class
 // category name are generated; its C++ interface classes are not an ABI of this crate.
-// MacTypes.h and CLAP's clap.h are stood in for by generator/stubs (`OSType`, the opaque
+// MacTypes.h and CLAP's clap.h are stood in for by include/stubs (`OSType`, the opaque
 // `clap_plugin`).
 
 #[cfg(not(all(any(all(target_arch = "x86_64", target_os = "linux"), all(target_arch = "aarch64", target_os = "linux"), all(target_arch = "x86_64", target_os = "macos"), all(target_arch = "aarch64", target_os = "macos"), all(target_arch = "x86_64", target_os = "windows"), all(target_arch = "aarch64", target_os = "windows")), any(not(target_os = "windows"), target_env = "msvc"))))]

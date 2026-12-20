@@ -6,7 +6,7 @@
 //!
 //! `<ARA_API dir>` is the `Celemony/ARA_API` checkout (the directory holding `ARAInterface.h`).
 //! The headers are parsed with libclang once for each target in [`targets`]: as C99, with
-//! no system header: `stubs/system` stands in for `stddef.h` and `stdint.h` and `stubs/` for the
+//! no system header: `include/stubs/system` of the crate stands in for `stddef.h` and `stdint.h` and `include/stubs/` for the
 //! platform headers the SDK's name (`MacTypes.h`, CLAP's `clap.h`).
 
 mod clang;
@@ -147,7 +147,7 @@ fn generate(sdk: &Path) -> Result<Generated, Box<dyn Error>> {
     let vst3 = fs::read_to_string(sdk.join(VST3_HEADER))?;
     let vst3_constants = scan::scan_vst3(&vst3, VST3_HEADER)?;
 
-    let stubs = Path::new(env!("CARGO_MANIFEST_DIR")).join("stubs");
+    let stubs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/tutti-ara-sys/include/stubs");
     let include = [sdk.canonicalize()?, stubs.clone()];
     let system = [stubs.join("system")];
     let mut c_source = String::new();
@@ -358,7 +358,7 @@ fn generate(sdk: &Path) -> Result<Generated, Box<dyn Error>> {
     )?;
     writeln!(
         out,
-        "// MacTypes.h and CLAP's clap.h are stood in for by generator/stubs (`OSType`, the opaque"
+        "// MacTypes.h and CLAP's clap.h are stood in for by include/stubs (`OSType`, the opaque"
     )?;
     writeln!(out, "// `clap_plugin`).")?;
     writeln!(out)?;

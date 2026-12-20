@@ -1,6 +1,6 @@
 //! Compiles the C99 test plug-in and the generated layout table with the platform's C compiler, against
 //! the ARA headers as vendored (`vendor/ARA_API`, read in place) and the generator's stand-ins for
-//! the platform headers the SDK names (`generator/stubs`).
+//! the platform headers the SDK names (`crates/tutti-ara-sys/include/stubs`).
 
 use std::path::PathBuf;
 
@@ -16,7 +16,7 @@ fn main() {
     let mut build = cc::Build::new();
     build
         .include(&sdk)
-        .include(manifest.join("../generator/stubs"))
+        .include(manifest.join("../crates/tutti-ara-sys/include/stubs"))
         .file("c/test_plugin.c")
         .file("c/layout_table.c")
         .warnings(false);

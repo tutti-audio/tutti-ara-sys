@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # The package gate: what `cargo package` would ship for tutti-ara-sys holds the licences and the
 # notice, the generated bindings carry the SDK's notice in their header, and nothing of the repo's
-# machinery (the SDK submodule, the generator, the C tests, scratch) is in it.
+# machinery (the SDK submodule, the generator, the C tests, scratch). The SDK's headers it needs to be
+# compiled against are in `include/`, equal to the submodule's (`roundtrip/tests/repo.rs`) is in it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 list=$(cargo package -p tutti-ara-sys --list --allow-dirty --locked)
 echo "$list"
 
-for required in LICENSE-APACHE LICENSE-MIT NOTICE README.md Cargo.toml src/lib.rs src/bindings.rs src/sized.rs; do
+for required in LICENSE-APACHE LICENSE-MIT NOTICE README.md Cargo.toml src/lib.rs src/bindings.rs src/sized.rs build.rs include/ARA_API/ARAInterface.h include/ARA_API/ARAVST3.h include/stubs/MacTypes.h; do
     grep -qx "$required" <<<"$list" || { echo "package gate: $required is not packaged" >&2; exit 1; }
 done
 if grep -E '^(vendor|generator|roundtrip|target|scripts)/' <<<"$list"; then
