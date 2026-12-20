@@ -1,0 +1,7 @@
+# The ARA SDK the bindings are generated from: the vendor/ARA_API submodule is pinned to this
+# commit. `roundtrip/tests/sdk_pin.rs` and CI check that the submodule, this file, NOTICE and the
+# generated header comment all say the same.
+repository https://github.com/Celemony/ARA_API.git
+version 2.3.0
+tag releases/2.3.0
+commit 65ec5c43b943a48cb5446f448a0492db6af8534b

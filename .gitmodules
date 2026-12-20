@@ -1,0 +1,3 @@
+[submodule "vendor/ARA_API"]
+	path = vendor/ARA_API
+	url = https://github.com/Celemony/ARA_API.git

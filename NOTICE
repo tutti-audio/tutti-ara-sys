@@ -1,0 +1,47 @@
+tutti-ara-sys
+
+Copyright (c) 2025 Po-Hsuan Lai, licensed MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE), except
+for what is named below.
+
+1. The ARA SDK
+
+   crates/tutti-ara-sys/src/bindings.rs is generated from, and is a modified derivative of, the
+   headers of the ARA (Audio Random Access) SDK by Celemony Software GmbH
+   (https://github.com/Celemony/ARA_API):
+
+       SDK release:  2.3.0 (git tag releases/2.3.0)
+       SDK commit:   65ec5c43b943a48cb5446f448a0492db6af8534b
+
+       Copyright (c) 2012-2025, Celemony Software GmbH, All Rights Reserved.
+       Developed in cooperation with PreSonus Software Ltd.
+       Licensed under the Apache License, Version 2.0 (LICENSE-APACHE, which is the SDK's
+       LICENSE.txt)
+
+   The headers are vendored unmodified as the submodule vendor/ARA_API, pinned to that commit.
+   The generated file carries this notice in its own header comment and says it was changed (the
+   declarations are translated to Rust, with layout assertions and impls added), as section 4 of
+   the Apache License asks. The SDK's README states that implementing the ARA API in a host or a
+   plug-in as intended is normal use and does not make that software a derived work of the SDK.
+
+   "ARA Audio Random Access" is a registered trademark of Celemony Software GmbH. This crate is
+   Rust bindings to that API: it is not made, endorsed or certified by Celemony Software GmbH.
+
+2. Code adapted from vst3-rs
+
+   The generator is adapted from the generator of tutti-vst3-sys, which is adapted from
+   `com-scrape` of the vst3-rs repository (https://github.com/coupler-rs/vst3-rs):
+
+       Copyright (c) Micah Johnston <micahrjohnston@gmail.com> and the vst3-rs contributors
+       Licensed under MIT OR Apache-2.0
+
+   The files, each of which also names this in its header and says what was changed:
+
+       generator/src/clang.rs
+       generator/src/parse.rs
+       generator/src/model.rs
+       generator/src/print.rs
+       generator/src/targets.rs
+
+   Every other file is original to this repository. The MIT text of vst3-rs names no copyright
+   holder; LICENSE-MIT here is the MIT text with this repository's holder, and Micah Johnston's
+   notice is the one above.
