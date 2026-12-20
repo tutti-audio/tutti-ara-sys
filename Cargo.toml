@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "generator",
+    "crates/tutti-ara-sys",
 ]
 
 [workspace.package]

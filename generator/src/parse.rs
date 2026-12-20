@@ -25,6 +25,33 @@ pub struct Parsed {
     pub model: Model,
     /// The `#define`d keys of `ARAAudioFileChunks.h` (its C branch).
     pub c_keys: Vec<XmlKey>,
+    /// The values of the probes of the C branch: `static const T __probe_kName = kName;` for each
+    /// constant the C++ branch defines.
+    pub c_probes: Vec<(String, Value)>,
+}
+
+/// A numeric constant the C++ branch of `ARAInterface.h` defines (`constexpr T kName { value };`),
+/// which its C branch defines as a macro.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CxxConstant {
+    pub name: String,
+    pub type_: Type,
+    pub value: Value,
+    pub location: Location,
+}
+
+/// The prefix of the C probe variables the generator appends to read the C branch's macros.
+pub const PROBE_PREFIX: &str = "__probe_";
+
+/// What the C++ branches of the headers define that their C branches define as macros or not at
+/// all.
+#[derive(Debug)]
+pub struct CxxBranch {
+    /// The `kARAXMLName_...` constants of `ARAAudioFileChunks.h`.
+    pub keys: Vec<XmlKey>,
+    /// The `constexpr` numbers of `ARAInterface.h` (`kARATrue`, `kARAInvalidPitchNumber`,
+    /// `kARAChordDiatonicDegree1`, ...).
+    pub constants: Vec<CxxConstant>,
 }
 
 /// The header whose strings are XML names, not C strings: its keys are read from the C++ branch.
@@ -51,6 +78,7 @@ pub fn parse(cursor: &Cursor, target: TargetId) -> Result<Parsed, Box<dyn Error>
         target,
         model: Model::new(),
         c_keys: Vec::new(),
+        c_probes: Vec::new(),
         previous_typedef: None,
     };
     cursor.visit_children(|cursor| parser.visit(cursor))?;
@@ -61,15 +89,30 @@ pub fn parse(cursor: &Cursor, target: TargetId) -> Result<Parsed, Box<dyn Error>
     Ok(Parsed {
         model: parser.model,
         c_keys: parser.c_keys,
+        c_probes: parser.c_probes,
     })
 }
 
-/// The `kARAXMLName_...` constants of a C++ translation unit of `ARAAudioFileChunks.h`.
-pub fn parse_cxx_keys(cursor: &Cursor) -> Result<Vec<XmlKey>, Box<dyn Error>> {
-    let mut keys = Vec::new();
-    // The header puts its constants in `namespace ARA { extern "C" { ... } }`: look through
+/// What a C++ translation unit of the headers defines in its C++ branches.
+pub fn parse_cxx(cursor: &Cursor) -> Result<CxxBranch, Box<dyn Error>> {
+    let mut branch = CxxBranch {
+        keys: Vec::new(),
+        constants: Vec::new(),
+    };
+    let mut parser = Parser {
+        target: 0,
+        model: Model::new(),
+        c_keys: Vec::new(),
+        c_probes: Vec::new(),
+        previous_typedef: None,
+    };
+    // The headers put their constants in `namespace ARA { extern "C" { ... } }`: look through
     // every nesting.
-    fn walk(cursor: &Cursor, keys: &mut Vec<XmlKey>) -> Result<(), Box<dyn Error>> {
+    fn walk(
+        cursor: &Cursor,
+        parser: &mut Parser,
+        branch: &mut CxxBranch,
+    ) -> Result<(), Box<dyn Error>> {
         cursor.visit_children(|cursor| -> Result<(), Box<dyn Error>> {
             if cursor.is_in_system_header() {
                 return Ok(());
@@ -77,8 +120,8 @@ pub fn parse_cxx_keys(cursor: &Cursor) -> Result<Vec<XmlKey>, Box<dyn Error>> {
             if cursor.kind() == CursorKind::VarDecl {
                 let name = cursor.name().to_str().unwrap().to_string();
                 if name.starts_with("kARAXMLName_") {
-                    let tokens = cursor.tokens();
-                    let spellings = token_strings(&tokens);
+                    // `constexpr auto kARAXMLName_X { "text" };`
+                    let spellings = token_strings(&cursor.tokens());
                     let literal =
                         spellings
                             .iter()
@@ -86,25 +129,47 @@ pub fn parse_cxx_keys(cursor: &Cursor) -> Result<Vec<XmlKey>, Box<dyn Error>> {
                             .ok_or_else(|| {
                                 format!("error at {}: {name} has no string", cursor.location())
                             })?;
-                    keys.push(XmlKey {
+                    branch.keys.push(XmlKey {
                         value: unquote(literal).map_err(|e| format!("{name}: {e}"))?,
+                        location: location_of(cursor),
+                        name,
+                    });
+                } else if name.starts_with("kARA") {
+                    // `constexpr ARABool kARATrue { 1 };`
+                    let value = match cursor.evaluate() {
+                        EvalResult::Int(value) => Value::Int(value),
+                        EvalResult::Float(value) => Value::Float(value),
+                        EvalResult::Other(_) => {
+                            return Err(format!(
+                                "error at {}: the constant {name} is not a number clang evaluates",
+                                cursor.location()
+                            )
+                            .into());
+                        }
+                    };
+                    let type_ = parser.parse_type(cursor.type_().unwrap(), &[], cursor)?;
+                    branch.constants.push(CxxConstant {
+                        type_,
+                        value,
                         location: location_of(cursor),
                         name,
                     });
                 }
             }
-            walk(cursor, keys)
+            walk(cursor, parser, branch)
         })
     }
-    walk(cursor, &mut keys)?;
-    keys.sort_by(|a, b| a.location.cmp(&b.location));
-    Ok(keys)
+    walk(cursor, &mut parser, &mut branch)?;
+    branch.keys.sort_by(|a, b| a.location.cmp(&b.location));
+    branch.constants.sort_by(|a, b| a.location.cmp(&b.location));
+    Ok(branch)
 }
 
 struct Parser {
     target: TargetId,
     model: Model,
     c_keys: Vec<XmlKey>,
+    c_probes: Vec<(String, Value)>,
     /// The typedef the previous declaration was, when it names an integer: the anonymous enum that
     /// follows is its constants (`typedef ARAInt32 Name; enum { kName_... };`).
     previous_typedef: Option<String>,
@@ -393,6 +458,21 @@ impl Parser {
     /// A `static const char NAME[] = "text"`.
     fn visit_variable(&mut self, cursor: &Cursor) -> Result<(), Box<dyn Error>> {
         let name = cursor.name().to_str().unwrap().to_string();
+        if let Some(probed) = name.strip_prefix(PROBE_PREFIX) {
+            let value = match cursor.evaluate() {
+                EvalResult::Int(value) => Value::Int(value),
+                EvalResult::Float(value) => Value::Float(value),
+                EvalResult::Other(_) => {
+                    return Err(format!(
+                        "error at {}: the macro {probed} is not a number clang evaluates",
+                        cursor.location()
+                    )
+                    .into());
+                }
+            };
+            self.c_probes.push((probed.to_string(), value));
+            return Ok(());
+        }
         let type_ = cursor.type_().unwrap();
         let canonical = type_.canonical_type();
         // libclang answers the qualifier of an array only in its spelling.

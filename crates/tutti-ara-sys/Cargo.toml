@@ -1,0 +1,14 @@
+[package]
+name = "tutti-ara-sys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Raw, unsafe Rust bindings to the ARA Audio Random Access API by Celemony Software GmbH (SDK 2.3), generated from the SDK's headers"
+license.workspace = true
+repository.workspace = true
+keywords = ["ara", "audio", "plugin", "ffi", "bindings"]
+categories = ["multimedia::audio", "external-ffi-bindings"]
+readme = "README.md"
+
+[lints]
+workspace = true

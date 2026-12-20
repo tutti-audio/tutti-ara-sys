@@ -261,6 +261,10 @@ impl<'a> Cursor<'a> {
         unsafe { clang_Cursor_isMacroFunctionLike(self.cursor) != 0 }
     }
 
+    pub fn evaluate(&self) -> EvalResult<'a> {
+        unsafe { EvalResult::from_raw(clang_Cursor_Evaluate(self.cursor)) }
+    }
+
     pub fn tokens(&self) -> Tokens<'a> {
         unsafe {
             let unit = clang_Cursor_getTranslationUnit(self.cursor);
@@ -638,6 +642,38 @@ impl<'a> Drop for StringRef<'a> {
     fn drop(&mut self) {
         unsafe {
             clang_disposeString(self.string);
+        }
+    }
+}
+
+pub enum EvalResult<'a> {
+    Int(i64),
+    Float(f64),
+    Other(PhantomData<&'a ()>),
+}
+
+impl<'a> EvalResult<'a> {
+    #[allow(non_upper_case_globals)]
+    unsafe fn from_raw(result: CXEvalResult) -> EvalResult<'a> {
+        // SAFETY: `result` is what libclang answered for the cursor, and is disposed here.
+        unsafe {
+            let value = if result.is_null() {
+                EvalResult::Other(PhantomData)
+            } else {
+                match clang_EvalResult_getKind(result) {
+                    CXEval_Int if clang_EvalResult_isUnsignedInt(result) == 0 => {
+                        EvalResult::Int(clang_EvalResult_getAsLongLong(result))
+                    }
+                    CXEval_Int => match i64::try_from(clang_EvalResult_getAsUnsigned(result)) {
+                        Ok(value) => EvalResult::Int(value),
+                        Err(_) => EvalResult::Other(PhantomData),
+                    },
+                    CXEval_Float => EvalResult::Float(clang_EvalResult_getAsDouble(result)),
+                    _ => EvalResult::Other(PhantomData),
+                }
+            };
+            clang_EvalResult_dispose(result);
+            value
         }
     }
 }

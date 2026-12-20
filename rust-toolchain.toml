@@ -9,4 +9,6 @@ targets = [
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
     "aarch64-pc-windows-msvc",
+    # A 32-bit target, for the test that the crate refuses one (`roundtrip/tests/repo.rs`).
+    "wasm32-unknown-unknown",
 ]

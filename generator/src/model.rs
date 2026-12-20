@@ -300,6 +300,8 @@ pub struct Constant {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Int(i64),
+    /// A `float` constant, kept as the `f64` it widens to.
+    Float(f64),
     /// A string the headers use as a NUL-terminated C string (`&CStr`).
     CStr(String),
     /// A string that is a name, not a C string (`&str`).

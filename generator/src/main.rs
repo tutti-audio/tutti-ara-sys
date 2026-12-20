@@ -1,7 +1,7 @@
 //! Generates `tutti-ara-sys`'s bindings from the ARA SDK headers.
 //!
 //! ```text
-//! cargo run -p tutti-ara-sys-generator -- <ARA_API dir> <out file>
+//! cargo run -p tutti-ara-sys-generator -- <ARA_API dir> <bindings.rs> <layout_table.c>
 //! ```
 //!
 //! `<ARA_API dir>` is the `Celemony/ARA_API` checkout (the directory holding `ARAInterface.h`).
@@ -76,14 +76,14 @@ fn copyright_lines(header: &str) -> Result<Vec<String>, String> {
     Err("ARAInterface.h has no `\\copyright` line".to_string())
 }
 
-/// The keys of `ARAAudioFileChunks.h`: the C++ branch is the whole set, the C branch is checked
-/// against it and may only lack keys, never differ.
-fn reconcile_keys(
+/// The items of a header that has both a C branch and a C++ branch: the C++ branch is the whole
+/// set, the C branch is checked against it and may only lack items, never differ.
+fn reconcile_branches(
     c_keys: &[parse::XmlKey],
     cxx_keys: Vec<parse::XmlKey>,
 ) -> Result<(Vec<parse::XmlKey>, Vec<String>), String> {
     if cxx_keys.is_empty() {
-        return Err("the C++ branch of ARAAudioFileChunks.h has no kARAXMLName_ key".to_string());
+        return Err("a C++ branch of the headers has no item where one is expected".to_string());
     }
     for key in c_keys {
         match cxx_keys.iter().find(|k| k.name == key.name) {
@@ -96,7 +96,7 @@ fn reconcile_keys(
             }
             None => {
                 return Err(format!(
-                    "{} is in the C branch of ARAAudioFileChunks.h and not in its C++ branch",
+                    "{} is in the C branch of a header and not in its C++ branch",
                     key.name
                 ));
             }
@@ -110,7 +110,13 @@ fn reconcile_keys(
     Ok((cxx_keys, lacking))
 }
 
-fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
+/// What the generator writes: the bindings and the C file of the platform compiler's layouts.
+struct Generated {
+    bindings: String,
+    c_layouts: String,
+}
+
+fn generate(sdk: &Path) -> Result<Generated, Box<dyn Error>> {
     // Layouts and bit orders are read from a little-endian libclang's view of the headers;
     // every supported target is little-endian.
     if !cfg!(target_endian = "little") {
@@ -148,7 +154,7 @@ fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
     for name in C_HEADERS {
         writeln!(c_source, "#include \"{name}\"")?;
     }
-    let cxx_source = "#include \"ARAAudioFileChunks.h\"\n";
+    let cxx_source = "#include \"ARAInterface.h\"\n#include \"ARAAudioFileChunks.h\"\n";
 
     clang_sys::load()?;
     let libclang = clang::clang_version();
@@ -164,17 +170,49 @@ fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
     let mut lacking_in_c: Vec<String> = Vec::new();
     for (id, target) in TARGETS.iter().enumerate() {
         eprintln!("parsing for {}", target.clang);
-        let unit = TranslationUnit::new(&c_source, Language::C, &include, &system, target.clang)
-            .map_err(|e| format!("{}: {e}", target.clang))?;
-        let parsed =
-            parse::parse(&unit.cursor(), id).map_err(|e| format!("{}: {e}", target.clang))?;
+        // The C++ branch first: it names the constants the C branch defines as macros, which are
+        // then read from the C branch by a probe each, and held against the C++ values.
         let cxx_unit =
             TranslationUnit::new(cxx_source, Language::Cxx, &include, &system, target.clang)
                 .map_err(|e| format!("{} (C++): {e}", target.clang))?;
-        let cxx_keys = parse::parse_cxx_keys(&cxx_unit.cursor())
+        let cxx = parse::parse_cxx(&cxx_unit.cursor())
             .map_err(|e| format!("{} (C++): {e}", target.clang))?;
-        let (keys, lacking) = reconcile_keys(&parsed.c_keys, cxx_keys)
+        let mut source = c_source.clone();
+        for constant in &cxx.constants {
+            let name = &constant.name;
+            let probe_type = match constant.value {
+                Value::Float(_) => "double",
+                _ => "long long",
+            };
+            writeln!(
+                source,
+                "#ifdef {name}\nstatic const {probe_type} {}{name} = {name};\n#endif",
+                parse::PROBE_PREFIX
+            )?;
+        }
+        let unit = TranslationUnit::new(&source, Language::C, &include, &system, target.clang)
             .map_err(|e| format!("{}: {e}", target.clang))?;
+        let parsed =
+            parse::parse(&unit.cursor(), id).map_err(|e| format!("{}: {e}", target.clang))?;
+        let (keys, mut lacking) = reconcile_branches(&parsed.c_keys, cxx.keys)
+            .map_err(|e| format!("{}: {e}", target.clang))?;
+        for constant in &cxx.constants {
+            match parsed
+                .c_probes
+                .iter()
+                .find(|(name, _)| *name == constant.name)
+            {
+                Some((_, value)) if *value == constant.value => {}
+                Some((_, value)) => {
+                    return Err(format!(
+                        "{}: {} is {value:?} in the C branch and {:?} in the C++ branch",
+                        target.clang, constant.name, constant.value
+                    )
+                    .into());
+                }
+                None => lacking.push(constant.name.clone()),
+            }
+        }
         lacking_in_c = lacking;
 
         let mut this = parsed.model;
@@ -184,6 +222,14 @@ fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
                 type_: Type::Void,
                 value: Variants::single(id, Value::Str(key.value)),
                 location: key.location,
+            });
+        }
+        for constant in cxx.constants {
+            this.constants.push(Constant {
+                name: constant.name,
+                type_: constant.type_,
+                value: Variants::single(id, constant.value),
+                location: constant.location,
             });
         }
         for (name, value, location) in &vst3_constants {
@@ -219,7 +265,7 @@ fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
     )?;
     writeln!(
         out,
-        "// `cargo run -p tutti-ara-sys-generator --locked -- vendor/ARA_API crates/tutti-ara-sys/src/bindings.rs`."
+        "// `cargo run -p tutti-ara-sys-generator --locked -- vendor/ARA_API crates/tutti-ara-sys/src/bindings.rs roundtrip/c/layout_table.c`."
     )?;
     writeln!(out, "//")?;
     writeln!(
@@ -293,7 +339,7 @@ fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
     writeln!(out, "//")?;
     writeln!(
         out,
-        "// ARAAudioFileChunks.h: the keys are read from its C++ branch. Its C branch lacks:"
+        "// Constants the headers define twice are read from the C++ branch and held against the C one\n// (`kARAXMLName_*`, `kARATrue`, `kARAInvalidPitchNumber`, `kARAChordDiatonicDegree1`, ...). Missing\n// from the C branch:"
     )?;
     if lacking_in_c.is_empty() {
         writeln!(out, "//   (nothing)")?;
@@ -322,22 +368,32 @@ fn generate(sdk: &Path) -> Result<String, Box<dyn Error>> {
         "compile_error!(\"tutti-ara-sys supports x86_64 and aarch64 on Linux, macOS and Windows (MSVC) only: ARA's packing and the layout assertions are for those\");"
     )?;
     print::RustPrinter::new(&mut out, &model).print()?;
-    Ok(out)
+    let mut c_layouts = String::new();
+    print::c_layout_table(&mut c_layouts, &model, &C_HEADERS)?;
+    Ok(Generated {
+        bindings: out,
+        c_layouts,
+    })
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [sdk, out] = args.as_slice() else {
-        eprintln!("usage: tutti-ara-sys-generator <ARA_API dir> <out file>");
+    let [sdk, bindings, c_layouts] = args.as_slice() else {
+        eprintln!("usage: tutti-ara-sys-generator <ARA_API dir> <bindings.rs> <layout_table.c>");
         return ExitCode::from(2);
     };
 
     match generate(Path::new(sdk)) {
-        Ok(text) => {
-            let written = fs::File::create(out).and_then(|mut f| f.write_all(text.as_bytes()));
-            if let Err(e) = written {
-                eprintln!("error: writing {out}: {e}");
-                return ExitCode::FAILURE;
+        Ok(generated) => {
+            for (path, text) in [
+                (bindings, &generated.bindings),
+                (c_layouts, &generated.c_layouts),
+            ] {
+                let written = fs::File::create(path).and_then(|mut f| f.write_all(text.as_bytes()));
+                if let Err(e) = written {
+                    eprintln!("error: writing {path}: {e}");
+                    return ExitCode::FAILURE;
+                }
             }
             ExitCode::SUCCESS
         }
@@ -388,20 +444,20 @@ mod tests {
     #[test]
     fn a_key_the_c_branch_lacks_is_reported_not_lost() {
         let cxx = vec![key("kA", "a"), key("kB", "b")];
-        let (all, lacking) = reconcile_keys(&[key("kA", "a")], cxx).unwrap();
+        let (all, lacking) = reconcile_branches(&[key("kA", "a")], cxx).unwrap();
         assert_eq!(all.len(), 2);
         assert_eq!(lacking, vec!["kB".to_string()]);
     }
 
     #[test]
     fn a_c_key_that_differs_from_the_cxx_one_is_an_error() {
-        let error = reconcile_keys(&[key("kA", "x")], vec![key("kA", "a")]).unwrap_err();
+        let error = reconcile_branches(&[key("kA", "x")], vec![key("kA", "a")]).unwrap_err();
         assert!(error.contains("kA"), "{error}");
     }
 
     #[test]
     fn a_c_key_the_cxx_branch_lacks_is_an_error() {
-        let error = reconcile_keys(&[key("kZ", "z")], vec![key("kA", "a")]).unwrap_err();
+        let error = reconcile_branches(&[key("kZ", "z")], vec![key("kA", "a")]).unwrap_err();
         assert!(error.contains("kZ"), "{error}");
     }
 
