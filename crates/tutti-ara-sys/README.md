@@ -15,5 +15,6 @@ do not compile.
 The repository (generator, C round-trip tests, SDK submodule) has the details; `NOTICE` names the
 SDK tag and commit.
 
-Licence: MIT for our own code, Apache-2.0 for the generated `bindings.rs` (derived from the SDK,
-Copyright Celemony Software GmbH).
+Licence: our own code is MIT OR Apache-2.0. The generated `bindings.rs` (derived from the SDK) and
+the SDK headers in `include/ARA_API` (unmodified) are Copyright Celemony Software GmbH, under the
+Apache License 2.0. So the crate as a whole is `(MIT OR Apache-2.0) AND Apache-2.0`; see `NOTICE`.

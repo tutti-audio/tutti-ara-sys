@@ -4,7 +4,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 description = "Raw, unsafe Rust bindings to the ARA Audio Random Access API by Celemony Software GmbH (SDK 2.3), generated from the SDK's headers"
-license.workspace = true
+# Our own code is MIT OR Apache-2.0; the generated bindings and the bundled SDK headers are Apache-2.0 (NOTICE).
+license = "(MIT OR Apache-2.0) AND Apache-2.0"
 repository.workspace = true
 keywords = ["ara", "audio", "plugin", "ffi", "bindings"]
 categories = ["multimedia::audio", "external-ffi-bindings"]

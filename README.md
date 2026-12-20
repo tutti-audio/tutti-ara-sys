@@ -38,5 +38,8 @@ made, endorsed or certified by Celemony Software GmbH.
 
 ## Licence
 
-Our own code is MIT (`LICENSE-MIT`). The generated `bindings.rs` is derived from the ARA SDK,
-Copyright Celemony Software GmbH, under the Apache License 2.0 (`LICENSE-APACHE`); see `NOTICE`.
+Our own code is MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`). The generated `bindings.rs`
+is derived from the ARA SDK, and the published crate carries the SDK headers unmodified in
+`include/ARA_API`; both are Copyright Celemony Software GmbH, under the Apache License 2.0
+(`LICENSE-APACHE`, the SDK's own `LICENSE.txt`). The crate's licence is therefore
+`(MIT OR Apache-2.0) AND Apache-2.0`; see `NOTICE`.
