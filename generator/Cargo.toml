@@ -1,0 +1,18 @@
+[package]
+name = "tutti-ara-sys-generator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Generates tutti-ara-sys's bindings from the ARA SDK headers with libclang"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Not the workspace lints: the generator is a tool, and its libclang layer (adapted from com-scrape)
+# is `unsafe` calls into C that it does not document one by one.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
+
+[dependencies]
+# libclang is loaded at run time: building the generator needs no libclang, running it does.
+clang-sys = { version = "1", features = ["clang_6_0", "runtime"] }
