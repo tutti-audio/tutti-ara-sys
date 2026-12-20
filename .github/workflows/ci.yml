@@ -54,6 +54,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The round trip's build script compiles the C plug-in against the SDK headers.
+          submodules: true
       - run: rustup show
       - run: cargo doc --workspace --no-deps --locked
         env:
