@@ -74,20 +74,13 @@ fn a_field_is_read_by_value_from_a_packed_struct() {
 
 #[test]
 fn the_default_is_all_zero() {
-    let properties = ARAFactory::default();
-    // SAFETY: an `ARAFactory` is plain data (integers, pointers and optional function pointers),
-    // and a zeroed one is a valid value.
-    let zeroed: ARAFactory = unsafe { core::mem::zeroed() };
-    // SAFETY: both values are plain data of the same size.
-    let (a, b) = unsafe {
-        (
-            core::slice::from_raw_parts(
-                (&raw const properties).cast::<u8>(),
-                size_of::<ARAFactory>(),
-            ),
-            core::slice::from_raw_parts((&raw const zeroed).cast::<u8>(), size_of::<ARAFactory>()),
-        )
+    // The header's default is every field zero, integers and pointers alike: each byte reads 0.
+    let factory = ARAFactory::default();
+    // SAFETY: an `ARAFactory` is plain data, so every byte of it is initialised (it is packed:
+    // no padding).
+    let bytes = unsafe {
+        core::slice::from_raw_parts((&raw const factory).cast::<u8>(), size_of::<ARAFactory>())
     };
-    assert_eq!(a, b);
-    assert!(read_field!(properties, createDocumentControllerWithDocument).is_none());
+    assert!(bytes.iter().all(|&byte| byte == 0), "{bytes:?}");
+    assert!(read_field!(factory, createDocumentControllerWithDocument).is_none());
 }

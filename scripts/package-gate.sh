@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The package gate: what `cargo package` would ship for tutti-ara-sys holds the licences and the
 # notice, the generated bindings carry the SDK's notice in their header, and nothing of the repo's
-# machinery (the SDK submodule, the generator, the C tests, scratch). The SDK's headers it needs to be
-# compiled against are in `include/`, equal to the submodule's (`roundtrip/tests/repo.rs`) is in it.
+# machinery (the SDK submodule, the generator, the C tests, scratch). The SDK headers it is compiled
+# against are in `include/` (`roundtrip/tests/repo.rs` holds them equal to the submodule's).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -62,7 +62,6 @@
 //! a `structSize` that ends inside a field does not implement it.
 
 #![no_std]
-#![allow(clippy::all)]
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!(
@@ -73,6 +72,7 @@ compile_error!(
 // Written by the generator and checked by regenerating, not by rustfmt.
 #[rustfmt::skip]
 #[allow(
+    clippy::all,
     non_camel_case_types,
     non_snake_case,
     non_upper_case_globals,

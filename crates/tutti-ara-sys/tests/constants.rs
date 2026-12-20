@@ -44,13 +44,22 @@ fn a_function_table_slot_is_an_optional_unsafe_extern_c_pointer() {
     );
     let table = ARAPlaybackControllerInterface::default();
     assert!(read_field!(table, requestStartPlayback).is_none());
-    unsafe extern "C" fn start(_: ARAPlaybackControllerHostRef) {}
+    static CALLED_WITH: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    unsafe extern "C" fn start(host_ref: ARAPlaybackControllerHostRef) {
+        CALLED_WITH.store(host_ref as usize, core::sync::atomic::Ordering::SeqCst);
+    }
     let mut table = table;
     table.requestStartPlayback = Some(start);
     // The slot's type is the `Option<unsafe extern "C" fn(ref)>` of the header's signature.
     let slot: Option<unsafe extern "C" fn(ARAPlaybackControllerHostRef)> =
         read_field!(table, requestStartPlayback);
-    assert!(slot.is_some());
+    // Calling it through the slot reaches the function with the host ref as the first argument.
+    // SAFETY: `start` only records its argument.
+    unsafe { slot.unwrap()(0x1234 as ARAPlaybackControllerHostRef) };
+    assert_eq!(
+        CALLED_WITH.load(core::sync::atomic::Ordering::SeqCst),
+        0x1234
+    );
 }
 
 #[test]
